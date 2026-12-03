@@ -316,8 +316,9 @@
   const uniqCustomers = (rows) => new Set(rows.filter((r) => r.cid).map((r) => r.cid)).size + rows.filter((r) => !r.cid).length;
 
   function table(headers, rows, opts = {}) {
-    const th = headers.map((h) => `<th class="${h.n ? 'n' : ''}">${esc(h.t)}${/ปิด/.test(h.t) ? EST_TH : ''}</th>`).join('');
-    const body = rows.map((cells) => `<tr>${cells.map((c, i) => `<td class="${headers[i] && headers[i].n ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('');
+    const cls = (h) => [h && h.n ? 'n' : '', (h && h.c) || ''].join(' ').trim();
+    const th = headers.map((h) => `<th class="${cls(h)}">${esc(h.t)}${/ปิด/.test(h.t) ? EST_TH : ''}</th>`).join('');
+    const body = rows.map((cells) => `<tr>${cells.map((c, i) => `<td class="${cls(headers[i])}">${c}</td>`).join('')}</tr>`).join('');
     return `<table${opts.cls ? ` class="${opts.cls}"` : ''}><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${headers.length}" class="muted">ไม่มีข้อมูล</td></tr>`}</tbody></table>`;
   }
   const barCell = (v, max, label) => `<div class="bar-cell"><i style="width:${max ? Math.round((v / max) * 100) : 0}%"></i><span>${label}</span></div>`;
@@ -822,7 +823,9 @@
     state.leadPage = Math.min(state.leadPage, pages);
     const page = rows.slice((state.leadPage - 1) * PAGE, state.leadPage * PAGE);
     $('#leadTable').innerHTML = table(
-      [{ t: 'วันที่' }, { t: 'ลูกค้า' }, { t: 'ไลน์ / เฟส' }, { t: 'ผู้ติดต่อ' }, { t: 'เบอร์' }, { t: 'เข้ามา' }, { t: 'เลเวล' }, { t: 'ประเภทธุรกิจ' }, { t: 'จังหวัด' }, { t: 'สินค้า' }, { t: 'จำนวน', n: 1 }, { t: 'งบ/ชุด', n: 1 }, { t: 'สถานะ' }, { t: 'เซลล์' }, { t: 'หมายเหตุ' }],
+      [{ t: 'วันที่', c: 'c-date' }, { t: 'ลูกค้า', c: 'c-cust' }, { t: 'ไลน์ / เฟส', c: 'c-line' }, { t: 'ผู้ติดต่อ', c: 'c-contact' }, { t: 'เบอร์', c: 'c-ph' },
+        { t: 'เข้ามา', c: 'c-visit' }, { t: 'เลเวล', c: 'c-tier' }, { t: 'ประเภทธุรกิจ', c: 'c-biz' }, { t: 'จังหวัด', c: 'c-prov' }, { t: 'สินค้า', c: 'c-prod' },
+        { t: 'จำนวน', n: 1, c: 'c-qty' }, { t: 'งบ/ชุด', n: 1, c: 'c-bud' }, { t: 'สถานะ', c: 'c-st' }, { t: 'เซลล์', c: 'c-rep' }, { t: 'หมายเหตุ', c: 'c-note' }],
       page.map((r) => [thDate(r),
         `<b>${esc(r.name)}</b>`,
         `<span class="small">${esc(r.line || '-')}</span>`,
@@ -831,8 +834,12 @@
         r.visits > 1 ? `<span class="badge visit" title="เข้ามาทั้งหมด ${r.visits} ครั้ง">ครั้งที่ ${r.visitNo}/${r.visits}</span>` : '<span class="muted small">ใหม่</span>',
         r.tier === '-' ? '-' : esc(r.tier), `<span class="small">${esc(r.bizc)}</span>`, esc(r.province || '-'), esc(r.product),
         r.qty ? fmt(r.qty) : '-', r.budget ? fmt(r.budget) : '-',
-        sgBadge(r.sg), esc(r.rep), `<span class="small">${esc(r.note)}</span>`]),
+        sgBadge(r.sg), esc(r.rep), r.note ? `<div class="clamp small">${esc(r.note)}</div>` : '-']),
     );
+    // หมายเหตุยาวเกิน 2 บรรทัด → ปุ่ม "ดูเพิ่ม"
+    document.querySelectorAll('#leadTable .clamp').forEach((el) => {
+      if (el.scrollHeight > el.clientHeight + 2) el.insertAdjacentHTML('afterend', '<button class="more" type="button">ดูเพิ่ม ▾</button>');
+    });
     $('#leadPager').innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => i + 1)
       .filter((p) => p === 1 || p === pages || Math.abs(p - state.leadPage) <= 2)
       .map((p, i, arr) => (i && p - arr[i - 1] > 1 ? '<span class="muted">…</span>' : '') + `<button data-p="${p}" class="${p === state.leadPage ? 'on' : ''}">${p}</button>`).join('') : '';
@@ -857,6 +864,11 @@
   $('#leadSearch').addEventListener('input', debounce(() => { state.leadPage = 1; renderLeads(); }));
   $('#leadStatus').addEventListener('change', () => { state.leadPage = 1; renderLeads(); });
   $('#leadRepeatOnly').addEventListener('change', () => { state.leadPage = 1; renderLeads(); });
+  $('#leadTable').addEventListener('click', (e) => {
+    const b = e.target.closest('.more'); if (!b) return;
+    const box = b.previousElementSibling, open = box.classList.toggle('open');
+    b.textContent = open ? 'ย่อ ▴' : 'ดูเพิ่ม ▾';
+  });
   $('#leadPager').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (!b) return; state.leadPage = Number(b.dataset.p); renderLeads(); $('#tab-leads').scrollIntoView({ behavior: 'smooth' }); });
 
   // ============================================================ start
