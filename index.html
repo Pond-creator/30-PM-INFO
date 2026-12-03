@@ -19,8 +19,8 @@
 <section id="login" class="login hidden">
   <form id="loginForm" class="login-card" autocomplete="off">
     <div class="logo">PM</div>
-    <h1>PM-INFO Dashboard</h1>
-    <p class="muted">ข้อมูลภายใน — กรุณาใส่รหัสเข้าดู</p>
+    <h1 id="loginTitle">PM-INFO Dashboard</h1>
+    <p class="muted" id="loginSub">ข้อมูลภายใน — กรุณาใส่รหัสเข้าดู</p>
     <input id="code" type="password" placeholder="รหัสเข้าดู" autocomplete="current-password" required>
     <button type="submit" id="loginBtn">เข้าสู่ระบบ</button>
     <p id="loginMsg" class="login-msg"></p>
@@ -30,7 +30,7 @@
 <!-- ===== APP ===== -->
 <div id="app" class="hidden">
   <header class="topbar">
-    <div class="brand"><span class="logo sm">PM</span> PM-INFO <span class="muted small">ติดตามลูกค้า</span></div>
+    <div class="brand"><span class="logo sm">PM</span> PM-INFO <span class="muted small" id="brandSub">ติดตามลูกค้า</span></div>
     <div class="filters">
       <label>ปี <select id="fYear"></select></label>
       <label>ไตรมาส <select id="fQ">

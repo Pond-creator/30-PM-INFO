@@ -5,7 +5,11 @@
   // ============================================================ basics
   const API = (window.PM_CONFIG || {}).API_URL;
   const TOKEN_KEY = 'pm_info_token';
-  const IS_MOCK = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('mock');
+  const PARAMS = new URLSearchParams(location.search);
+  const IS_MOCK = ['localhost', '127.0.0.1'].includes(location.hostname) && PARAMS.has('mock');
+  // ลิงก์เซลล์ (?view=leads หรือ leads.html) และรหัสเซลล์ (role s) → เห็นแค่หน้า "รายการลีด"
+  // เซิร์ฟเวอร์ตัดข้อมูลตาม role อีกชั้นอยู่แล้ว — ตรงนี้แค่ซ่อนหน้าอื่น
+  const VIEW_LEADS = PARAMS.get('view') === 'leads';
 
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,6 +137,14 @@
 
   const getToken = () => { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } };
   const setToken = (t) => { try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } };
+  const role = () => (IS_MOCK ? PARAMS.get('role') || 'a' : String(getToken() || '').split('.')[1]);
+  const leadsOnly = () => VIEW_LEADS || role() === 's';
+  function applyMode() {
+    const lo = leadsOnly();
+    if (lo) state.tab = 'leads';
+    $('#tabs').classList.toggle('hidden', lo);
+    $('#brandSub').textContent = lo ? 'รายการลีด · ค้นหาลูกค้าซ้ำ' : 'ติดตามลูกค้า';
+  }
 
   // ============================================================ UI helpers
   let overlayTimer;
@@ -193,6 +205,7 @@
       prepare(r);
       showLoading(false);
       $('#app').classList.remove('hidden');
+      applyMode();
       setupFilters();
       render();
     } catch (e) {
@@ -222,6 +235,8 @@
       r.mk = r.m ? r.y * 12 + (r.m - 1) : null; // month key
       r.region = r.region || 'ไม่ระบุ';
       r.name = r.company || (r.line && !/^unknown$/i.test(r.line) ? r.line : '') || '(ไม่ทราบชื่อ)';
+      r.search = [r.name, r.line, r.company, r.contact, r.ph, r.note, r.province, r.product, r.rep, r.biz].join(' ').toLowerCase();
+      r.phd = String(r.ph || '').replace(/x/g, '_').replace(/[^\d_,]/g, '');   // ตัวเลขที่เห็นของเบอร์ (x = ซ่อน)
     });
     // ลูกค้าซ้ำ — นับข้ามทุกปี
     const by = groupBy(rows.filter((r) => r.cid), (r) => r.cid);
@@ -785,21 +800,34 @@
     });
   }
 
+  // เบอร์ที่เก็บเป็น "0856___909" (_ = ตัวที่ซ่อน) — พิมพ์เบอร์เต็มหรือบางส่วนก็หาเจอ
+  const phoneMatch = (phd, qd) => phd.split(',').some((p) => {
+    for (let i = 0; i + qd.length <= p.length; i++) {
+      let ok = true;
+      for (let j = 0; j < qd.length && ok; j++) ok = (qd.length >= 6 && p[i + j] === '_') || p[i + j] === qd[j]; // พิมพ์สั้น = ต้องตรงส่วนที่เห็น
+      if (ok && [...p.slice(i, i + qd.length)].some((c) => c !== '_')) return true;
+    }
+    return false;
+  });
   const PAGE = 50;
   function renderLeads() {
     const q = ($('#leadSearch').value || '').trim().toLowerCase();
     const st = $('#leadStatus').value, rep = $('#leadRepeatOnly').checked;
+    const qd = q.replace(/\D/g, '');   // พิมพ์เลขเบอร์ → เทียบกับส่วนที่เห็นของเบอร์
     const rows = filtered().filter((r) => (st === 'all' || r.sg === st) && (!rep || r.visits > 1)
-      && (!q || [r.name, r.line, r.company, r.note, r.province, r.product, r.rep, r.biz].join(' ').toLowerCase().includes(q)))
+      && (!q || r.search.includes(q) || (qd.length >= 3 && phoneMatch(r.phd, qd))))
       .sort((a, b) => b.ts - a.ts || b.i - a.i);
     $('#leadCount').textContent = `(${fmt(rows.length)} รายการ)`;
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
     state.leadPage = Math.min(state.leadPage, pages);
     const page = rows.slice((state.leadPage - 1) * PAGE, state.leadPage * PAGE);
     $('#leadTable').innerHTML = table(
-      [{ t: 'วันที่' }, { t: 'ลูกค้า' }, { t: 'เข้ามา' }, { t: 'เลเวล' }, { t: 'ประเภทธุรกิจ' }, { t: 'จังหวัด' }, { t: 'สินค้า' }, { t: 'จำนวน', n: 1 }, { t: 'งบ/ชุด', n: 1 }, { t: 'สถานะ' }, { t: 'เซลล์' }, { t: 'หมายเหตุ' }],
+      [{ t: 'วันที่' }, { t: 'ลูกค้า' }, { t: 'ไลน์ / เฟส' }, { t: 'ผู้ติดต่อ' }, { t: 'เบอร์' }, { t: 'เข้ามา' }, { t: 'เลเวล' }, { t: 'ประเภทธุรกิจ' }, { t: 'จังหวัด' }, { t: 'สินค้า' }, { t: 'จำนวน', n: 1 }, { t: 'งบ/ชุด', n: 1 }, { t: 'สถานะ' }, { t: 'เซลล์' }, { t: 'หมายเหตุ' }],
       page.map((r) => [thDate(r),
-        `<b>${esc(r.name)}</b>${r.company && r.line && !/^unknown$/i.test(r.line) ? `<div class="muted small">${esc(r.line)}</div>` : ''}`,
+        `<b>${esc(r.name)}</b>`,
+        `<span class="small">${esc(r.line || '-')}</span>`,
+        `<span class="small">${esc(r.contact || '-')}</span>`,
+        `<span class="small nowrap">${r.ph ? esc(r.ph).replace(/, /g, '<br>') : '-'}</span>`,
         r.visits > 1 ? `<span class="badge visit" title="เข้ามาทั้งหมด ${r.visits} ครั้ง">ครั้งที่ ${r.visitNo}/${r.visits}</span>` : '<span class="muted small">ใหม่</span>',
         r.tier === '-' ? '-' : esc(r.tier), `<span class="small">${esc(r.bizc)}</span>`, esc(r.province || '-'), esc(r.product),
         r.qty ? fmt(r.qty) : '-', r.budget ? fmt(r.budget) : '-',
@@ -819,7 +847,7 @@
 
   // ============================================================ events
   $('#loginForm').addEventListener('submit', doLogin);
-  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; state.tab = b.dataset.tab; render(); });
+  $('#tabs').addEventListener('click', (e) => { if (leadsOnly()) return; const b = e.target.closest('button[data-tab]'); if (!b) return; state.tab = b.dataset.tab; render(); });
   ['#fYear', '#fQ', '#fRep'].forEach((s) => $(s).addEventListener('change', () => { state.leadPage = 1; render(); }));
   $('#btnRefresh').addEventListener('click', loadData);
   $('#btnLogout').addEventListener('click', () => { setToken(null); Object.values(state.charts).forEach((c) => c.destroy()); state.charts = {}; state.all = []; showLogin(); });
@@ -836,4 +864,5 @@
   else if (!API || /PASTE_/.test(API)) showLogin('ยังไม่ได้ใส่ URL ของ Apps Script ใน config.js');
   else if (getToken()) loadData();
   else showLogin();
+  if (VIEW_LEADS) { $('#loginTitle').textContent = 'รายการลีด'; $('#loginSub').textContent = 'สำหรับเซลล์ — กรุณาใส่รหัสเข้าดู'; document.title = 'รายการลีด · PM-INFO'; }
 })();
