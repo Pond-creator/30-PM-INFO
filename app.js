@@ -775,6 +775,16 @@
     ) + '<p class="note">ค่ามัธยฐาน = ค่ากลาง ไม่โดนออเดอร์ใหญ่ผิดปกติดึง · ช่วงเช่น "100-200" คิดเป็นค่ากลาง 150</p>';
   }
 
+  // ลีดรายเดือนแยกเซลล์ — ใช้ทั้งหน้าเซลล์ และบนสุดของหน้ารายการลีด
+  function repMonthChart(id, rows, reps) {
+    const ser = monthlySeries(rows);
+    chart(id, {
+      type: 'line',
+      data: { labels: ser.map((s) => `${MONTHS[s.m - 1]} ${String(s.y + 543).slice(2)}`), datasets: reps.map(([rep, rs], i) => ({ label: rep, data: ser.map((s) => rs.filter((r) => r.mk === s.k).length), borderColor: PALETTE[i % PALETTE.length], backgroundColor: PALETTE[i % PALETTE.length], tension: 0.3 })) },
+      options: { plugins: { legend: { position: 'bottom' }, tooltip: { mode: 'index', intersect: false } }, scales: { y: { beginAtZero: true } } },
+    });
+  }
+
   function renderSales() {
     const rows = filtered({ ignoreRep: true });
     const N = rows.length;
@@ -793,12 +803,7 @@
 
     chart('cRepShare', { type: 'doughnut', data: { labels: reps.map(([k]) => k), datasets: [{ data: reps.map(([, rs]) => rs.length), backgroundColor: PALETTE }] }, options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (c) => `${c.label}: ${fmt(c.raw)} ลีด (${fp(pct(c.raw, N))})` } } }, cutout: '55%' } });
     chart('cRepStatus', { type: 'bar', data: { labels: reps.map(([k]) => k), datasets: stackedBySG(reps, reps.map(([, rs]) => rs)) }, options: stackOpts(true) });
-    const ser = monthlySeries(rows);
-    chart('cRepMonth', {
-      type: 'line',
-      data: { labels: ser.map((s) => `${MONTHS[s.m - 1]} ${String(s.y + 543).slice(2)}`), datasets: reps.map(([rep, rs], i) => ({ label: rep, data: ser.map((s) => rs.filter((r) => r.mk === s.k).length), borderColor: PALETTE[i % PALETTE.length], backgroundColor: PALETTE[i % PALETTE.length], tension: 0.3 })) },
-      options: { plugins: { legend: { position: 'bottom' }, tooltip: { mode: 'index', intersect: false } }, scales: { y: { beginAtZero: true } } },
-    });
+    repMonthChart('cRepMonth', rows, reps);
   }
 
   // เบอร์ที่เก็บเป็น "0856___909" (_ = ตัวที่ซ่อน) — พิมพ์เบอร์เต็มหรือบางส่วนก็หาเจอ
@@ -845,7 +850,12 @@
       .map((p, i, arr) => (i && p - arr[i - 1] > 1 ? '<span class="muted">…</span>' : '') + `<button data-p="${p}" class="${p === state.leadPage ? 'on' : ''}">${p}</button>`).join('') : '';
   }
 
-  const RENDER = { overview: renderOverview, time: renderTime, customers: renderCustomers, status: renderStatus, products: renderProducts, sales: renderSales, leads: renderLeads };
+  function renderLeadsTab() { // กราฟวาดเฉพาะตอนเปิดหน้า/เปลี่ยนตัวกรอง ไม่ใช่ทุกครั้งที่พิมพ์ค้นหา
+    const rs = filtered({ ignoreRep: true });
+    repMonthChart('cLeadRepMonth', rs, [...groupBy(rs, (r) => r.rep).entries()].sort((a, b) => b[1].length - a[1].length));
+    renderLeads();
+  }
+  const RENDER = { overview: renderOverview, time: renderTime, customers: renderCustomers, status: renderStatus, products: renderProducts, sales: renderSales, leads: renderLeadsTab };
   function render() {
     document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('hidden', s.id !== 'tab-' + state.tab));
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
